@@ -6,7 +6,7 @@ import {setTimeout as delay} from 'node:timers/promises';
 import {createClient} from 'redis';
 import {WebSocket} from 'ws';
 import {latLngToCell} from 'h3-js';
-import {createRuntime,readRuntimeConfig} from './runtime.mjs';
+import {createRuntime,readRuntimeConfig,redisSocketOptions} from './runtime.mjs';
 import {liveChannel} from './live-index.mjs';
 
 const localEnv={VALRYDE_AUTH_ORIGIN:'http://127.0.0.1:3000',VALRYDE_GATEWAY_ALLOWED_ORIGINS:'http://localhost:4200',VALRYDE_GATEWAY_DATABASE_URL:'postgresql://reader:local_test@127.0.0.1:5432/valryde_test',VALRYDE_GATEWAY_REDIS_URL:'redis://127.0.0.1:6379'};
@@ -17,6 +17,12 @@ test('local and hosted configuration share validation; hosted mode requires TLS 
   assert.equal(readRuntimeConfig(hosted).redis.protocol,'rediss:');
   assert.throws(()=>readRuntimeConfig({...hosted,VALRYDE_GATEWAY_REDIS_URL:'redis://redis.example.test:6379'}),/TLS Redis/);
   assert.throws(()=>readRuntimeConfig({...hosted,VALRYDE_GATEWAY_DATABASE_URL:hosted.VALRYDE_GATEWAY_DATABASE_URL+'?sslmode=require'}),/Query-free/);
+});
+test('external Redis TLS explicitly sends SNI with hostname validation; local Redis stays cleartext',()=>{
+  assert.deepEqual(redisSocketOptions(new URL('rediss://reader:fixture@redis.example.test:8443')),
+    {connectTimeout:8000,rejectUnauthorized:true,servername:'redis.example.test'});
+  assert.deepEqual(redisSocketOptions(new URL('redis://127.0.0.1:16379')),{connectTimeout:2000});
+  assert.deepEqual(redisSocketOptions(new URL('rediss://192.0.2.10:8443')),{connectTimeout:8000,rejectUnauthorized:true});
 });
 const testRedis=process.env.TEST_REDIS_URL;
 test('two actual gateway runtimes receive one Redis publication and deliver scoped deltas without per-fix REST', {skip:!testRedis,timeout:15000},async()=>{

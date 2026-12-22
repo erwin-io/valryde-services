@@ -1,4 +1,5 @@
 import pg from 'pg';
+import {isIP} from 'node:net';
 import {createClient} from 'redis';
 import {createGateway} from './gateway.mjs';
 import {createScopeReader} from './mobile-scope.mjs';
@@ -27,6 +28,17 @@ export function readRuntimeConfig(env=process.env,{local=false}={}) {
   return {authOrigin,origins,db,redis,port,local};
 }
 
+export function redisSocketOptions(redis) {
+  if(redis.protocol!=='rediss:')return {connectTimeout:2000};
+  const hostname=redis.hostname.replace(/^\[|\]$/g,'');
+  // TLS-terminated TCP relays must receive the target hostname in SNI.
+  return {connectTimeout:8000,rejectUnauthorized:true,...(isIP(hostname)?{}:{servername:hostname})};
+}
+function safeRedisErrorCode(error){
+  const code=error?.code??error?.name??'UNKNOWN';
+  return typeof code==='string'&&/^[A-Za-z0-9_]{1,80}$/.test(code)?code:'UNKNOWN';
+}
+
 // Both Vercel and local Node use the same server, authorization and shared
 // subscription. A cold instance denies live projections until its Redis
 // subscription and latest-position rebuild are ready.
@@ -34,9 +46,9 @@ export function createRuntime(env=process.env,options={}) {
   const cfg=readRuntimeConfig(env,options);
   const pool=new pg.Pool({connectionString:cfg.db.href,ssl:cfg.local&&loopback(cfg.db.hostname)?false:{rejectUnauthorized:true},max:2,
     connectionTimeoutMillis:2000,statement_timeout:2500,idleTimeoutMillis:5000});
-  const command=createClient({url:cfg.redis.href,disableOfflineQueue:true,socket:{connectTimeout:2000}});
+  const command=createClient({url:cfg.redis.href,disableOfflineQueue:true,socket:redisSocketOptions(cfg.redis)});
   const subscriber=command.duplicate();
-  for(const client of [command,subscriber]) client.on('error',()=>console.error('Private live store unavailable'));
+  for(const client of [command,subscriber]) client.on('error',error=>console.error('Private live store unavailable',safeRedisErrorCode(error)));
   const liveIndex=new LiveRouteIndex();
   let hub,closed=false,closing;
   const ready=Promise.all([command.connect(),subscriber.connect()]).then(async()=>{
