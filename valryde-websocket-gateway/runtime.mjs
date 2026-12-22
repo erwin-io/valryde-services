@@ -61,9 +61,18 @@ export function createRuntime(env=process.env,options={}) {
   // Hosted cold start can still safely respond to requests; failures never
   // promote an old checkpoint to live. No credentials enter logs.
   void ready.catch(()=>{liveIndex.reset();console.error('Live gateway initialization failed');});
+  // Keep a cold authorized HTTP invocation alive while the shared initial
+  // index rebuild runs. One readiness promise, no polling or per-viewer Redis.
+  async function waitLiveReady(){
+    if(closed||hub?.isReady()===true)return;
+    let timer;
+    try {
+      await Promise.race([ready,new Promise(resolve=>{timer=setTimeout(resolve,5000);})]);
+    } finally { clearTimeout(timer); }
+  }
   const expiration=setInterval(()=>liveIndex.expire(),1000);expiration.unref();
   const server=createGateway({origins:cfg.origins,authorize:createAuthorizer(cfg.authOrigin),
-    readScope:createScopeReader(cfg.authOrigin,fetch,{includeSnapshot:true}),liveIndex,privateReadSecret:cfg.readSecret,liveReady:()=>!closed&&hub?.isReady()===true,
+    readScope:createScopeReader(cfg.authOrigin,fetch,{includeSnapshot:true,timeoutMs:cfg.readSecret?10000:2500}),liveIndex,privateReadSecret:cfg.readSecret,waitLiveReady,authTimeoutMs:cfg.readSecret?12000:5000,liveReady:()=>!closed&&hub?.isReady()===true,
     async readRevision(){return (await pool.query('SELECT revision::text FROM dbo.admin_tracking_ws_revision WHERE stream_id')).rows[0]?.revision;}});
   function close(){
     if(closing)return closing;

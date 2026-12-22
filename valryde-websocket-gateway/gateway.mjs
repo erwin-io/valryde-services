@@ -7,8 +7,8 @@ import { createDeltaEncoder } from './tracking-delta.mjs';
 import { createPrivateLiveRead } from './private-live-read.mjs';
 
 export function createGateway({ origins, authorize, readRevision, readScope, pollMs = 2000, sessionMs = 60000,
-  scopePollMs = 8000, mobileLimit = 4, scopeConcurrency = 3, clientLimit = 100, liveIndex, liveReady, privateReadSecret, adaptiveCoalesceMs = 500 }) {
-  const server = createServer(createPrivateLiveRead({secret:privateReadSecret,liveIndex,liveReady}));
+  scopePollMs = 8000, mobileLimit = 4, scopeConcurrency = 3, clientLimit = 100, liveIndex, liveReady, privateReadSecret, waitLiveReady, authTimeoutMs = 5000, adaptiveCoalesceMs = 500 }) {
+  const server = createServer(createPrivateLiveRead({secret:privateReadSecret,liveIndex,liveReady,waitLiveReady}));
   const ws = new WebSocketServer({ noServer: true, maxPayload: 4096, perMessageDeflate: false });
   const clients = new Set();
   let revision = null, timer, reading = false;
@@ -151,7 +151,7 @@ export function createGateway({ origins, authorize, readRevision, readScope, pol
     }
     ws.handleUpgrade(req, conn, head, async socket => {
       let attempted = false;
-      const authLimit = setTimeout(() => scopedClose(socket, 1008, 'Authentication required'), 5000);
+      const authLimit = setTimeout(() => scopedClose(socket, 1008, 'Authentication required'), authTimeoutMs);
       const expiry = setTimeout(() => scopedClose(socket, 1008, 'Reauthenticate'), sessionMs);
       socket.on('error', () => socket.terminate());
       socket.on('close', () => {

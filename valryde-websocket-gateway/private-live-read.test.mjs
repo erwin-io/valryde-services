@@ -15,13 +15,13 @@ test('private read secret configuration rejects malformed secrets',()=>{
   assert.throws(()=>privateReadSecret(secret+'\n'),/Invalid/);
 });
 test('actual HTTP private read requires secret, blocks browser origins, bounds scope and returns only requested current records',async()=>{
-  let ready=true;
+  let ready=true, waits=0, allowCold=false;
   const index=new LiveRouteIndex(), now=Date.now();
   const position={latitude:10.32,longitude:123.9,heading:45,fixTime:new Date(now).toISOString(),speedKph:7};
   for(const jeepneyId of [id,other])index.apply({schemaVersion:1,jeepneyId,directionId:'e5000000-0000-4000-8000-000000000001',
     writerFence:'1',contextVersion:'1',revision:'1',trackerStatus:'ONLINE',motionStatus:'MOVING',routeCompliance:'ON_ROUTE',
     commuterEligible:true,distanceM:0,availableUntil:new Date(now+30_000).toISOString(),position,cell:latLngToCell(position.latitude,position.longitude,7),providerId:'private-not-returned'});
-  const server=createGateway({origins:new Set(),authorize:async()=>null,readRevision:async()=>0,liveIndex:index,liveReady:()=>ready,privateReadSecret:secret});
+  const server=createGateway({origins:new Set(),authorize:async()=>null,readRevision:async()=>0,liveIndex:index,liveReady:()=>ready,privateReadSecret:secret,waitLiveReady:async()=>{waits++;if(allowCold)ready=true;}});
   server.listen(0,'127.0.0.1');await once(server,'listening');
   const url='http://127.0.0.1:'+server.address().port+'/api/ws';
   const post=(body,headers={})=>fetch(url,{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+secret,...headers},body:JSON.stringify(body)});
@@ -39,6 +39,7 @@ test('actual HTTP private read requires secret, blocks browser origins, bounds s
     const {records}=await response.json();
     assert.equal(records.length,1);assert.equal(records[0].jeepneyId,id);assert.deepEqual(records[0].position,position);
     assert.equal(records[0].providerId,undefined);assert.equal(records[0].cell,undefined);
-    ready=false;assert.equal((await post({jeepneyIds:[id]})).status,503);
+    ready=false;assert.equal((await post({jeepneyIds:[id]})).status,503);assert.equal(waits,1);
+    allowCold=true;assert.equal((await post({jeepneyIds:[id]})).status,200);assert.equal(waits,2);
   }finally{await new Promise(resolve=>server.close(resolve));}
 });

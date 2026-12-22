@@ -74,12 +74,12 @@ async function boundedJson(response) {
   } finally { await reader.cancel().catch(() => {}); reader.releaseLock(); }
 }
 
-export function createScopeReader(authOrigin, request = fetch, {includeSnapshot=false}={}) {
+export function createScopeReader(authOrigin, request = fetch, {includeSnapshot=false,timeoutMs=2500}={}) {
   return async (scope, token, cancel) => {
     const collection = scope.kind === 'route-direction' ? 'route-directions' : 'groups';
     const url = new URL('/api/tracking/' + collection + '/' + scope.id + '/vehicles', authOrigin);
     const response = await request(url, { headers: { Authorization: 'Bearer ' + token },
-      cache: 'no-store', redirect: 'error', signal: AbortSignal.any([cancel, AbortSignal.timeout(2500)]) });
+      cache: 'no-store', redirect: 'error', signal: AbortSignal.any([cancel, AbortSignal.timeout(timeoutMs)]) });
     if (!response.ok) {
       await response.body?.cancel();
       if ([401, 403, 404].includes(response.status)) return null;

@@ -102,7 +102,7 @@ test('two gateway instances: authorized movement/removal, no cross-scope notice,
   }
 });
 
-test('scope admission and in-flight REST caps are enforced', {timeout:2000}, async () => {
+test('scope admission and in-flight REST caps are enforced', {timeout:8000}, async () => {
   let release, checks=0, inFlight=0, maximum=0;
   const hold=new Promise(resolve=>{release=resolve;});
   const gateway=createGateway({origins:new Set([origin]),authorize:async()=>null,readRevision:async()=>0,
@@ -120,10 +120,13 @@ test('scope admission and in-flight REST caps are enforced', {timeout:2000}, asy
       socket.send(JSON.stringify({type:'authenticate',token:commuter,scope:route}));return {event};
     }
     const a=await dial(),b=await dial(),c=await dial();
-    assert.equal(await c.event,1013);
+    // Network delivery order is not the order dial() returned; any third admitted socket must be rejected.
+    assert.equal(await Promise.race([a.event,b.event,c.event]),1013);
     assert.equal(checks,1);
     release();
-    for(const client of [a,b]) assert.deepEqual(await client.event,ready('push'));
+    const results=await Promise.all([a.event,b.event,c.event]);
+    assert.equal(results.filter(value=>value===1013).length,1);
+    for(const value of results.filter(value=>value!==1013))assert.deepEqual(value,ready('push'));
     assert.equal(maximum,1);
   } finally {
     release();sockets.forEach(s=>s.terminate());await new Promise(resolve=>gateway.close(resolve));

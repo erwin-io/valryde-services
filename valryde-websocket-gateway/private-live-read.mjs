@@ -35,7 +35,7 @@ function project(row) {
     commuterEligible:row.commuterEligible,distanceM:row.distanceM,availableUntil:row.availableUntil,
     position:{latitude:p.latitude,longitude:p.longitude,heading:p.heading,fixTime:p.fixTime,speedKph:p.speedKph}};
 }
-export function createPrivateLiveRead({secret,liveIndex,liveReady}) {
+export function createPrivateLiveRead({secret,liveIndex,liveReady,waitLiveReady}) {
   const expected=secret===undefined?undefined:digest('Bearer '+secret);
   return async (req,res)=>{
     if(req.method!=='POST'||req.url!=='/api/ws'){res.writeHead(426).end();return;}
@@ -55,7 +55,10 @@ export function createPrivateLiveRead({secret,liveIndex,liveReady}) {
        input.jeepneyIds.some(id=>typeof id!=='string'||!uuid.test(id))){
       respond(res,400);return;
     }
-    if(liveReady?.()!==true){respond(res,503);return;}
+    if(liveReady?.()!==true){
+      try { await waitLiveReady?.(); } catch { /* still unavailable */ }
+      if(liveReady?.()!==true){respond(res,503);return;}
+    }
     try{
       const records=[...new Set(input.jeepneyIds)].flatMap(id=>{const row=liveIndex.get(id);return row?[project(row)]:[];});
       const payload=JSON.stringify({records});
