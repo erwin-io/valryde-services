@@ -6,7 +6,7 @@ Main-only multi-service monorepo, using Node.js 24 and plain JavaScript (ES modu
 
 | Service | Directory | Purpose |
 |---|---|---|
-| valryde-websocket-gateway | `services/valryde-websocket-gateway` | Authenticated WebSocket delivery, scoped and proximity-aware tracking, Redis/H3 fanout candidate, reconnect and fallback |
+| valryde-websocket-gateway | `valryde-websocket-gateway` | Authenticated WebSocket delivery, scoped and proximity-aware tracking, Redis/H3 fanout candidate, reconnect and fallback |
 
 Deploy each service separately by selecting its directory as the Vercel project root. No new branches. No secrets in Git; use each service's `.env.example` as the configuration template. `npm run test:gateway` runs the first service tests after `npm run install:gateway`.
 

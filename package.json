@@ -6,7 +6,7 @@
     "node": "24.x"
   },
   "scripts": {
-    "install:gateway": "npm ci --prefix services/valryde-websocket-gateway",
-    "test:gateway": "npm test --prefix services/valryde-websocket-gateway"
+    "install:gateway": "npm ci --prefix valryde-websocket-gateway",
+    "test:gateway": "npm test --prefix valryde-websocket-gateway"
   }
 }

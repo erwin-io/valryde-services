@@ -21,13 +21,13 @@ jobs:
       TEST_REDIS_URL: redis://127.0.0.1:6379
     defaults:
       run:
-        working-directory: services/valryde-websocket-gateway
+        working-directory: valryde-websocket-gateway
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
           cache: npm
-          cache-dependency-path: services/valryde-websocket-gateway/package-lock.json
+          cache-dependency-path: valryde-websocket-gateway/package-lock.json
       - run: npm ci
       - run: npm test

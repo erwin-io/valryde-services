@@ -11,7 +11,7 @@ An independently deployable Node.js 24 JavaScript service for authenticated nati
 
 ## Vercel
 
-Import `erwin-io/valryde-services` (main), project name `valryde-websocket-gateway`, root `services/valryde-websocket-gateway`, framework Other, Node.js 24.x, Fluid Compute enabled. Use automatic npm dependency install (or npm ci); no build output directory. Add VALRYDE_AUTH_ORIGIN, VALRYDE_GATEWAY_ALLOWED_ORIGINS, VALRYDE_GATEWAY_DATABASE_URL and VALRYDE_GATEWAY_REDIS_URL before deployment. HTTPS exact origins and TLS-backed external credentials are mandatory. The default HTTP server export at api/ws.js handles the native upgrade; local and Vercel share runtime.mjs. Socket sessions renew after 60 seconds; allow reconnect and REST reconciliation. Hosted runtime and scoped GPS delivery still require verification. Do not deploy or seed production as part of tests.
+Import `erwin-io/valryde-services` (main), project name `valryde-websocket-gateway`, root `valryde-websocket-gateway`, framework Other, Node.js 24.x, Fluid Compute enabled. Use automatic npm dependency install (or npm ci); no build output directory. Add VALRYDE_AUTH_ORIGIN, VALRYDE_GATEWAY_ALLOWED_ORIGINS, VALRYDE_GATEWAY_DATABASE_URL and VALRYDE_GATEWAY_REDIS_URL before deployment. HTTPS exact origins and TLS-backed external credentials are mandatory. The default HTTP server export at api/ws.js handles the native upgrade; local and Vercel share runtime.mjs. Socket sessions renew after 60 seconds; allow reconnect and REST reconciliation. Hosted runtime and scoped GPS delivery still require verification. Do not deploy or seed production as part of tests.
 
 ## Wire protocol and acceptance
 

@@ -2,7 +2,7 @@
 
 Independent JavaScript service extracted from VALRYDE API main `544c0bc97d97ac88026fe3e118589171bc97db8a`. This is the source for the approved services monorepo; the API retains its existing integration harness until the migration is verified.
 
-Vercel project: `valryde-websocket-gateway`; Root Directory: `services/valryde-websocket-gateway`; Node.js 24.x. The Vercel entrypoint and local Node.js command use the same authenticated Redis/H3 gateway runtime. Hosted internet acceptance remains pending. Do not publish or use owner DB credentials. Test fixtures are not production services.
+Vercel project: `valryde-websocket-gateway`; Root Directory: `valryde-websocket-gateway`; Node.js 24.x. The Vercel entrypoint and local Node.js command use the same authenticated Redis/H3 gateway runtime. Hosted internet acceptance remains pending. Do not publish or use owner DB credentials. Test fixtures are not production services.
 
 # Native Vercel WebSocket replacement
 Run `npm ci && npm test` here. Configure this directory as the Root Directory of a separately authorized Vercel preview, with Fluid Compute. Its Node HTTP-server entry is `api/ws.js`. Do not provision or deploy to production without explicit authorization. Use the gateway preview's explicit WSS origin initially; only configure a same-domain rewrite after proving it preserves Upgrade. See https://vercel.com/docs/functions/websockets.
