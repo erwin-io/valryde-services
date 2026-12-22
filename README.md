@@ -8,6 +8,6 @@ Main-only multi-service monorepo, using Node.js 24 and plain JavaScript (ES modu
 |---|---|---|
 | valryde-websocket-gateway | `valryde-websocket-gateway` | Authenticated WebSocket delivery, scoped and proximity-aware tracking, Redis/H3 fanout candidate, reconnect and fallback |
 
-Deploy each service separately by selecting its directory as the Vercel project root. No new branches. No secrets in Git; use each service's `.env.example` as the configuration template. `npm run test:gateway` runs the first service tests after `npm run install:gateway`.
+Deploy each service separately by selecting its directory as the Vercel project root. No new branches. No secrets in Git; use each service's `.env.example` as the configuration template. No root package.json, npm workspace, shared lockfile, or shared node_modules. Each individual service is independently installable and runnable: open its directory and run `npm ci`, `npm test`, and `npm start`.
 
 The Fastify API retains business REST contracts and PostgreSQL schema; the Tracking Bridge owns GPS ingestion. Hosted deployment and end-to-end acceptance are separate from repository initialization.

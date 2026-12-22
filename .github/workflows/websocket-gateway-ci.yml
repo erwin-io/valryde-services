@@ -1,7 +1,10 @@
-name: Services CI
+name: WebSocket Gateway CI
 on:
   push:
     branches: [main]
+    paths:
+      - 'valryde-websocket-gateway/**'
+      - '.github/workflows/websocket-gateway-ci.yml'
   workflow_dispatch:
 permissions:
   contents: read
