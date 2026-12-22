@@ -5,6 +5,7 @@ import {createGateway} from './gateway.mjs';
 import {createScopeReader} from './mobile-scope.mjs';
 import {createAuthorizer} from './auth.mjs';
 import {LiveRouteIndex,loadLiveRouteIndex} from './live-index.mjs';
+import {privateReadSecret} from './private-live-read.mjs';
 
 const loopback=hostname=>['127.0.0.1','localhost','[::1]'].includes(hostname);
 function exactOrigin(value,local) {
@@ -26,7 +27,7 @@ export function readRuntimeConfig(env=process.env,{local=false}={}) {
   if(redis.hash || (redis.protocol!=='rediss:'&&!(local&&redis.protocol==='redis:'&&loopback(redis.hostname))))throw new Error('Verified TLS Redis required');
   const port=Number(env.PORT??8092);
   if(local&&(!Number.isInteger(port)||port<1024||port>65535))throw new Error('Valid local port required');
-  return {authOrigin,origins,db,redis,port,local};
+  return {authOrigin,origins,db,redis,port,local,readSecret:privateReadSecret(env.TRACKING_GATEWAY_READ_SECRET)};
 }
 
 export function redisSocketOptions(redis) {
@@ -62,7 +63,7 @@ export function createRuntime(env=process.env,options={}) {
   void ready.catch(()=>{liveIndex.reset();console.error('Live gateway initialization failed');});
   const expiration=setInterval(()=>liveIndex.expire(),1000);expiration.unref();
   const server=createGateway({origins:cfg.origins,authorize:createAuthorizer(cfg.authOrigin),
-    readScope:createScopeReader(cfg.authOrigin,fetch,{includeSnapshot:true}),liveIndex,liveReady:()=>!closed&&hub?.isReady()===true,
+    readScope:createScopeReader(cfg.authOrigin,fetch,{includeSnapshot:true}),liveIndex,privateReadSecret:cfg.readSecret,liveReady:()=>!closed&&hub?.isReady()===true,
     async readRevision(){return (await pool.query('SELECT revision::text FROM dbo.admin_tracking_ws_revision WHERE stream_id')).rows[0]?.revision;}});
   function close(){
     if(closing)return closing;

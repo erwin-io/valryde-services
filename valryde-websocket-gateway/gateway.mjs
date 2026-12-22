@@ -4,10 +4,11 @@ import { adaptiveFromAuthorized, captureAuthorizedProjection } from './adaptive-
 import { createProximityProjection } from './proximity.mjs';
 import { validateScope } from './mobile-scope.mjs';
 import { createDeltaEncoder } from './tracking-delta.mjs';
+import { createPrivateLiveRead } from './private-live-read.mjs';
 
 export function createGateway({ origins, authorize, readRevision, readScope, pollMs = 2000, sessionMs = 60000,
-  scopePollMs = 8000, mobileLimit = 4, scopeConcurrency = 3, clientLimit = 100, liveIndex, liveReady, adaptiveCoalesceMs = 500 }) {
-  const server = createServer((_req, res) => { res.writeHead(426).end(); });
+  scopePollMs = 8000, mobileLimit = 4, scopeConcurrency = 3, clientLimit = 100, liveIndex, liveReady, privateReadSecret, adaptiveCoalesceMs = 500 }) {
+  const server = createServer(createPrivateLiveRead({secret:privateReadSecret,liveIndex,liveReady}));
   const ws = new WebSocketServer({ noServer: true, maxPayload: 4096, perMessageDeflate: false });
   const clients = new Set();
   let revision = null, timer, reading = false;
