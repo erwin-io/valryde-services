@@ -1,0 +1,12 @@
+{
+  "name": "valryde-services",
+  "private": true,
+  "version": "1.0.0",
+  "engines": {
+    "node": "24.x"
+  },
+  "scripts": {
+    "install:gateway": "npm ci --prefix services/valryde-websocket-gateway",
+    "test:gateway": "npm test --prefix services/valryde-websocket-gateway"
+  }
+}

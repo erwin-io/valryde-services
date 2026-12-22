@@ -1,0 +1,8 @@
+{
+  "framework": null,
+  "functions": {
+    "api/ws.js": {
+      "maxDuration": 60
+    }
+  }
+}

@@ -1,0 +1,29 @@
+name: Services CI
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  websocket-gateway:
+    runs-on: ubuntu-24.04
+    services:
+      redis:
+        image: redis:7.4
+        ports: ['6379:6379']
+        options: --health-cmd 'redis-cli ping' --health-interval 5s --health-timeout 3s --health-retries 10
+    env:
+      TEST_REDIS_URL: redis://127.0.0.1:6379
+    defaults:
+      run:
+        working-directory: services/valryde-websocket-gateway
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: services/valryde-websocket-gateway/package-lock.json
+      - run: npm ci
+      - run: npm test
