@@ -15,6 +15,12 @@ test('local and hosted configuration share validation; hosted mode requires TLS 
   assert.throws(()=>readRuntimeConfig(localEnv),/HTTPS/);
   const hosted={...localEnv,VALRYDE_AUTH_ORIGIN:'https://api.example.test',VALRYDE_GATEWAY_ALLOWED_ORIGINS:'https://admin.example.test',VALRYDE_GATEWAY_DATABASE_URL:'postgresql://reader:test@db.example.test/valryde',VALRYDE_GATEWAY_REDIS_URL:'rediss://user:test@redis.example.test:6379'};
   assert.equal(readRuntimeConfig(hosted).redis.protocol,'rediss:');
+  assert.deepEqual([...readRuntimeConfig({...hosted,VALRYDE_GATEWAY_ALLOWED_ORIGINS:'https://admin.example.test,https://localhost,capacitor://localhost'}).origins],
+    ['https://admin.example.test','https://localhost','capacitor://localhost']);
+  for(const bad of ['null','capacitor://evil.example','capacitor://localhost/','capacitor://localhost:1234','*']) {
+    assert.throws(()=>readRuntimeConfig({...hosted,VALRYDE_GATEWAY_ALLOWED_ORIGINS:bad}));
+  }
+  assert.throws(()=>readRuntimeConfig({...hosted,VALRYDE_AUTH_ORIGIN:'capacitor://localhost'}));
   assert.throws(()=>readRuntimeConfig({...hosted,VALRYDE_GATEWAY_REDIS_URL:'redis://redis.example.test:6379'}),/TLS Redis/);
   assert.throws(()=>readRuntimeConfig({...hosted,VALRYDE_GATEWAY_DATABASE_URL:hosted.VALRYDE_GATEWAY_DATABASE_URL+'?sslmode=require'}),/Query-free/);
 });

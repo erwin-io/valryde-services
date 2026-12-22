@@ -18,7 +18,8 @@ export function readRuntimeConfig(env=process.env,{local=false}={}) {
   const authOrigin=exactOrigin(env.VALRYDE_AUTH_ORIGIN,local);
   const origins=new Set((env.VALRYDE_GATEWAY_ALLOWED_ORIGINS??'').split(',').map(s=>s.trim()).filter(Boolean));
   if(!origins.size)throw new Error('Configure trusted browser origins');
-  for(const value of origins) exactOrigin(value,local);
+  // Only the exact designated Capacitor iOS origin is an exception to HTTPS origin parsing.
+  for(const value of origins) if(value!=='capacitor://localhost') exactOrigin(value,local);
   const db=new URL(env.VALRYDE_GATEWAY_DATABASE_URL);
   if(!['postgresql:','postgres:'].includes(db.protocol)||db.search||db.hash||!db.username)throw new Error('Query-free PostgreSQL reader URL required');
   const redis=new URL(env.VALRYDE_GATEWAY_REDIS_URL);
