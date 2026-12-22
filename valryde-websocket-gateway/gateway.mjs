@@ -64,7 +64,10 @@ export function createGateway({ origins, authorize, readRevision, readScope, pol
     },adaptiveCoalesceMs);
   }
   function pollScopes() {
-    for (const [socket, state] of mobile) {
+    // Earliest due scope first: an admitted but uninitialized socket has next=0.
+    // Fixed Map order can starve it when reauthorization is continuously due.
+    const due = [...mobile.entries()].sort((a,b)=>a[1].next-b[1].next);
+    for (const [socket, state] of due) {
       if (activeScopes >= scopeConcurrency) break;
       if (state.working || state.next > Date.now() || socket.readyState !== WebSocket.OPEN) continue;
       state.working = true;
