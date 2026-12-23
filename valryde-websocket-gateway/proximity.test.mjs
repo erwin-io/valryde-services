@@ -27,6 +27,16 @@ test('exact distance and hysteresis; optional estimated vehicles; no private fie
   assert.equal(project(snapshot(++now,2400)).vehicles[0].tier,'live');
   assert.equal(project(snapshot(++now,2400,{routeCompliance:'OFF_ROUTE'})).vehicles.length,0);
 });
+test('only bounded public display metadata is projected and metadata changes survive estimated throttling',()=>{
+  let now = time; const project = createProximityProjection(route,()=>now);
+  const first = project(snapshot(now,3200,{plateNo:'ABC 1234',colorHex:'#11aabb',operatorId:'private'})).vehicles[0];
+  assert.equal(first.plateNo,'ABC 1234'); assert.equal(first.colorHex,'#11AABB');
+  assert.equal(first.operatorId,undefined); assert.equal(first.secret,undefined);
+  const changed = project(snapshot(++now,3200,{plateNo:'ABC 1234',colorHex:'#22ccdd'})).vehicles[0];
+  assert.equal(changed.colorHex,'#22CCDD');
+  const invalid = project(snapshot(++now,3200,{plateNo:' ',colorHex:'red'})).vehicles[0];
+  assert.equal(invalid.plateNo,undefined); assert.equal(invalid.colorHex,undefined);
+});
 test('stale and future fixes fail closed; unavailable clears membership',()=>{
   let now=time;
   const project=createProximityProjection(route,()=>now);
@@ -62,7 +72,7 @@ test('actual websocket receives opted-in scoped snapshots, movement and revocati
     assert.equal(url.href,origin+'/api/tracking/route-directions/'+route.id+'/vehicles');
     assert.equal(headers.Authorization,'Bearer '+bearer);
     if (revoked) return new Response('',{status:404});
-    return Response.json({schemaVersion:1,scope:{kind:route.kind,id:route.id},...snapshot(Date.now(),meters)});
+    return Response.json({schemaVersion:1,scope:{kind:route.kind,id:route.id},...snapshot(Date.now(),meters,{plateNo:'ABC 1234',colorHex:'#11aabb'})});
   });
   const server=createGateway({origins:new Set([origin]),authorize:async()=>null,
     readRevision:async()=>0,readScope,scopePollMs:25,sessionMs:3000});
@@ -79,7 +89,10 @@ test('actual websocket receives opted-in scoped snapshots, movement and revocati
       assert.fail('Expected frame not received');
     }
     await find(m=>m.type==='ready');
-    await find(m=>m.type==='tracking-snapshot'&&m.vehicles[0]?.tier==='live');
+    const frame=await find(m=>m.type==='tracking-snapshot'&&m.vehicles[0]?.tier==='live');
+    assert.equal(frame.vehicles[0].plateNo,'ABC 1234');
+    assert.equal(frame.vehicles[0].colorHex,'#11AABB');
+    assert.equal(frame.vehicles[0].secret,undefined);
     meters=3200;
     await find(m=>m.type==='tracking-snapshot'&&m.vehicles[0]?.tier==='estimated');
     meters=5100;

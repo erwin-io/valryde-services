@@ -1,3 +1,5 @@
+import { commuterPublicMetadata } from './mobile-scope.mjs';
+
 const earthRadiusMeters = 6_371_008.8;
 const rad = degrees => degrees * Math.PI / 180;
 export function distanceMeters(a, b) {
@@ -33,7 +35,7 @@ export function createProximityProjection(scope, now = Date.now) {
       const position = { latitude: row.position.latitude, longitude: row.position.longitude,
         heading: row.position.heading, fixTime: row.position.fixTime };
       const projected = { jeepneyId: id, directionId: row.directionId, routeCompliance: row.routeCompliance,
-        availableUntil: row.availableUntil, position, tier: isLive ? 'live' : 'estimated',
+        ...commuterPublicMetadata(row), availableUntil: row.availableUntil, position, tier: isLive ? 'live' : 'estimated',
         distanceMeters: Math.round(d) };
       if (isLive) {
         nextLive.add(id);
@@ -42,7 +44,8 @@ export function createProximityProjection(scope, now = Date.now) {
         const previous = estimates.get(id);
         // Update estimates no more often than 30s; never extend their actual expiry.
         const retain = previous && instant - previous.emittedAt < 30_000 &&
-          Date.parse(previous.row.availableUntil) > instant;
+          Date.parse(previous.row.availableUntil) > instant && previous.row.plateNo === projected.plateNo &&
+          previous.row.colorHex === projected.colorHex;
         const sample = retain ? previous : { row: projected, emittedAt: instant };
         nextEstimates.set(id, sample);
         vehicles.push(sample.row);

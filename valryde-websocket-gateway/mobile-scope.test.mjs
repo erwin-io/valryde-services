@@ -25,6 +25,10 @@ test('canonical snapshot stability, direction integrity, and bounded bearer-auth
   const a = snapshot(route,[vehicle]);
   const b = {...a,snapshotAt:'2026-12-22T00:00:03Z',vehicles:[{...vehicle,privateId:'ignore'}]};
   assert.equal(canonicalDigest(route,a),canonicalDigest(route,b));
+  const registered = {...vehicle,plateNo:'ABC 1234',colorHex:'#aabbcc'};
+  assert.notEqual(canonicalDigest(route,a),canonicalDigest(route,snapshot(route,[registered])));
+  assert.notEqual(canonicalDigest(route,snapshot(route,[registered])),canonicalDigest(route,snapshot(route,[{...registered,colorHex:'#112233'}])));
+  assert.equal(canonicalDigest(group,snapshot(group,[vehicle])),canonicalDigest(group,snapshot(group,[registered])));
   assert.notEqual(canonicalDigest(route,a),canonicalDigest(route,snapshot(route)));
   assert.notEqual(canonicalDigest(route,a),canonicalDigest(route,snapshot(route,[{...vehicle,availableUntil:'2026-12-22T00:00:25Z'}])));
   assert.throws(()=>canonicalDigest(route,snapshot(route,[{...vehicle,directionId:different.id}])),/Invalid scope/);

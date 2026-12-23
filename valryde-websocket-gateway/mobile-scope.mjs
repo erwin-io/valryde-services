@@ -25,6 +25,17 @@ function iso(value) {
   return new Date(value).toISOString();
 }
 
+// Optional fields are additive for older API/client deployments. No arbitrary
+// upstream properties are forwarded.
+export function commuterPublicMetadata(row) {
+  return {
+    ...(typeof row?.plateNo === 'string' && row.plateNo.trim().length > 0 && row.plateNo.length <= 32
+      ? { plateNo: row.plateNo.trim() } : {}),
+    ...(typeof row?.colorHex === 'string' && /^#[0-9A-Fa-f]{6}$/.test(row.colorHex)
+      ? { colorHex: row.colorHex.toUpperCase() } : {}),
+  };
+}
+
 export function canonicalDigest(scope, snapshot) {
   const returned = validateScope(snapshot?.scope);
   if (snapshot?.schemaVersion !== 1 || returned?.id !== scope.id || returned.kind !== scope.kind ||
@@ -46,8 +57,10 @@ export function canonicalDigest(scope, snapshot) {
     if (seen.has(id) || (scope.kind === 'route-direction' &&
       (direction !== scope.id || row.routeCompliance !== 'ON_ROUTE'))) throw new Error('Invalid scope vehicle');
     seen.add(id);
+    const metadata = scope.kind === 'route-direction' ? commuterPublicMetadata(row) : {};
     return [id, direction, row.routeCompliance, iso(row.availableUntil), point.latitude, point.longitude,
-      point.heading, iso(point.fixTime)];
+      point.heading, iso(point.fixTime), ...(scope.kind === 'route-direction'
+        ? [metadata.plateNo ?? null, metadata.colorHex ?? null] : [])];
   });
   rows.sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0);
   return createHash('sha256').update(JSON.stringify([scope.kind, scope.id, snapshot.availability, rows])).digest('hex');

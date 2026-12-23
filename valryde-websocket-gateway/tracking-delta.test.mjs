@@ -29,6 +29,14 @@ test('privacy is scoped to each independent encoder; tier changes delivered',()=
   assert.deepEqual(a(snap([estimated])).positions,[estimated]);
   assert.equal(b(snap([row('B')])),null);
 });
+test('registered metadata-only updates survive negotiated delta encoding',()=>{
+  const encode=createDeltaEncoder();
+  const registered={...row('A'),plateNo:'ABC 1234',colorHex:'#11AABB'};
+  assert.equal(encode(snap([registered])).vehicles[0].plateNo,'ABC 1234');
+  const changed={...registered,colorHex:'#22CCDD'};
+  assert.deepEqual(encode(snap([changed])).positions,[changed]);
+  assert.equal(encode(snap([changed])),null);
+});
 test('steady 50-vehicle scope sends dramatically fewer bytes when one changes',()=>{
   const encode=createDeltaEncoder();
   const rows=Array.from({length:50},(_,i)=>row(String(i)));
