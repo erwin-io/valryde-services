@@ -1,0 +1,16 @@
+{
+  "framework": null,
+  "schedules": {
+    "route-operating-plans": {
+      "schedule": "*/15 * * * *",
+      "function": "api/dispatch",
+      "timezone": "UTC"
+    }
+  },
+  "functions": {
+    "api/dispatch.js": {
+      "maxDuration": 30,
+      "experimentalTriggers": [{ "type": "schedule/v1beta" }]
+    }
+  }
+}

@@ -1,0 +1,29 @@
+name: Jobs Services CI
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'valryde-jobs-runner/**'
+      - 'valryde-operating-plan-scheduler/**'
+      - '.github/workflows/jobs-ci.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  jobs-services:
+    runs-on: ubuntu-24.04
+    strategy:
+      matrix:
+        service: [valryde-jobs-runner, valryde-operating-plan-scheduler]
+    defaults:
+      run:
+        working-directory: ${{ matrix.service }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: ${{ matrix.service }}/package-lock.json
+      - run: npm ci
+      - run: npm test

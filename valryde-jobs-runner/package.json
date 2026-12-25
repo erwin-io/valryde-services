@@ -1,0 +1,9 @@
+{
+  "name": "valryde-jobs-runner",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": "24.x" },
+  "scripts": { "test": "node --test *.test.mjs" },
+  "dependencies": { "@vercel/schedules": "0.1.0" }
+}
