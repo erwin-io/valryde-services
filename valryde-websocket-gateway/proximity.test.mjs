@@ -26,6 +26,8 @@ test('exact distance and hysteresis; optional estimated vehicles; no private fie
   assert.equal(project(snapshot(++now,5001)).vehicles.length,0);
   assert.equal(project(snapshot(++now,2400)).vehicles[0].tier,'live');
   assert.equal(project(snapshot(++now,2400,{routeCompliance:'OFF_ROUTE'})).vehicles.length,0);
+  assert.equal(project(snapshot(++now,2400,{directionId:null,routeCompliance:'UNKNOWN'})).vehicles.length,0);
+  assert.equal(project(snapshot(++now,2400,{directionId:null,routeCompliance:'ON_ROUTE'})).vehicles.length,0);
 });
 test('only bounded public display metadata is projected and metadata changes survive estimated throttling',()=>{
   let now = time; const project = createProximityProjection(route,()=>now);

@@ -27,7 +27,7 @@ export function createProximityProjection(scope, now = Date.now) {
       const fixTime = Date.parse(row.position.fixTime), expiry = Date.parse(row.availableUntil);
       if (!Number.isFinite(fixTime) || !Number.isFinite(expiry) || fixTime > instant ||
         instant - fixTime >= 30_000 || expiry <= instant || row.routeCompliance !== 'ON_ROUTE' ||
-        row.directionId.toLowerCase() !== scope.id) continue;
+        typeof row.directionId !== 'string' || row.directionId.toLowerCase() !== scope.id) continue;
       const d = distanceMeters(center, row.position);
       const isLive = d <= (live.has(id) ? 3000 : 2500);
       if (!isLive && d > 5000) continue;

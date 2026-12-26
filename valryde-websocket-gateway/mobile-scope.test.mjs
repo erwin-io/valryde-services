@@ -50,6 +50,22 @@ test('canonical snapshot stability, direction integrity, and bounded bearer-auth
   await assert.rejects(read(group,operator,signal),/too large/);
 });
 
+test('canonical route compatibility never turns unresolved telemetry into route-direction visibility',()=>{
+  const routeId='d5010000-0000-4000-8000-000000000001';
+  assert.doesNotThrow(()=>canonicalDigest(route,snapshot(route,[{...vehicle,routeId}])));
+  const unknown={...vehicle,routeId,directionId:null,routeCompliance:'UNKNOWN'};
+  assert.doesNotThrow(()=>canonicalDigest(group,snapshot(group,[unknown])));
+  assert.throws(()=>canonicalDigest(route,snapshot(route,[unknown])),/Invalid scope/);
+  const offRoute={...unknown,routeCompliance:'OFF_ROUTE'};
+  assert.doesNotThrow(()=>canonicalDigest(group,snapshot(group,[offRoute])));
+  assert.throws(()=>canonicalDigest(route,snapshot(route,[offRoute])),/Invalid scope/);
+  assert.notEqual(canonicalDigest(group,snapshot(group,[unknown])),canonicalDigest(group,snapshot(group,[offRoute])));
+  assert.throws(()=>canonicalDigest(route,snapshot(route,[{...vehicle,routeId:null}])),/Invalid scope/);
+  assert.throws(()=>canonicalDigest(group,snapshot(group,[{...unknown,routeCompliance:'ON_ROUTE'}])),/Invalid tracking/);
+  assert.throws(()=>canonicalDigest(route,snapshot(route,[{...vehicle,routeId:'invalid'}])),/Invalid tracking/);
+  assert.notEqual(canonicalDigest(route,snapshot(route,[vehicle])),canonicalDigest(route,snapshot(route,[{...vehicle,routeId}])));
+});
+
 test('two gateway instances: authorized movement/removal, no cross-scope notice, revocation and reconnect', {timeout:5000}, async () => {
   let revoked=false, visible=[], groupVisible=[], globalRevision=0;
   const counts=new Map();

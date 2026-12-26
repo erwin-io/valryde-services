@@ -89,3 +89,31 @@ test('actual Redis: two independent indexes receive shared updates; reconnect re
     await Promise.allSettled([sub1.quit(),sub2.quit(),command.quit()]);
   }
 });
+
+
+test('one canonical assigned route transitions from outbound to unresolved to confirmed inbound',()=>{
+  const index=new LiveRouteIndex(()=>start);
+  const canonical='d5010000-0000-4000-8000-000000000001';
+  let outbound=0,inbound=0;
+  index.subscribe(route,()=>outbound++);
+  index.subscribe(other,()=>inbound++);
+  index.apply(row(1,100,{routeId:canonical}));
+  assert.equal(index.candidates(route,center).length,1);
+  assert.equal(index.candidates(other,center).length,0);
+  const unknown=row(1,100,{routeId:canonical,directionId:null,routeCompliance:'UNKNOWN',commuterEligible:false,revision:'9007199254740995'});
+  assert.equal(index.apply(unknown),true);
+  assert.equal(index.get(id(1)).directionId,null,'permitted private reads retain unresolved fresh GPS');
+  assert.equal(index.get(id(1)).routeId,canonical);
+  assert.equal(index.candidates(route,center).length,0);
+  assert.equal(index.candidates(other,center).length,0);
+  assert.equal(index.apply(row(1,100,{routeId:'not-a-uuid',revision:'9007199254740997'})),false);
+  assert.equal(index.apply(row(1,100,{routeId:canonical,directionId:other,revision:'9007199254740996'})),true);
+  assert.equal(index.candidates(other,center).length,1);
+  assert.equal(index.candidates(route,center).length,0);
+  assert.equal(index.apply(row(1,100,{routeId:canonical})),false,'out-of-order outbound packets cannot resurrect');
+  assert.equal(outbound,2);
+  assert.equal(inbound,1);
+  // Even if an invalid packet says eligible, no canonical assignment means no public direction.
+  assert.equal(index.apply(row(1,100,{routeId:null,directionId:other,revision:'9007199254740997'})),true);
+  assert.equal(index.candidates(other,center).length,0);
+});

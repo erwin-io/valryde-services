@@ -78,7 +78,8 @@ export class LiveRouteIndex {
   }
   apply(record) {
     if(!record || record.schemaVersion!==1 || !uuid.test(record.jeepneyId??'') ||
-       !version.test(record.writerFence??'') || !version.test(record.revision??'') || !version.test(record.contextVersion??'')) return false;
+       !version.test(record.writerFence??'') || !version.test(record.revision??'') || !version.test(record.contextVersion??'') ||
+       (record.routeId!==undefined && record.routeId!==null && (typeof record.routeId!=='string'||!uuid.test(record.routeId)))) return false;
     const prior=this.#versions.get(record.jeepneyId);
     if(prior && compareVersion(record,prior)<=0)return false;
     // Validate complete candidate before replacing version metadata, to prevent
@@ -94,7 +95,10 @@ export class LiveRouteIndex {
         const cell=latLngToCell(point.latitude,point.longitude,7);
         if(record.cell!==cell)return false;
         any={...record,cell};
-        if(uuid.test(record.directionId??'')&&record.routeCompliance==='ON_ROUTE'&&record.commuterEligible===true)row=any;
+        // A direction is observed telemetry, never the canonical assignment. A
+        // compatible old writer may omit routeId while rolling out; an explicitly
+        // unassigned v1 packet (routeId:null) must never enter a commuter index.
+        if(record.routeId!==null&&uuid.test(record.directionId??'')&&record.routeCompliance==='ON_ROUTE'&&record.commuterEligible===true)row=any;
       }
     }
     const existing=this.#records.get(record.jeepneyId);

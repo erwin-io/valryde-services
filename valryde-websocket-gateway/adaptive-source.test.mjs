@@ -5,7 +5,7 @@ const instant=Date.parse('2026-12-22T00:00:00Z');
 const iso=n=>new Date(instant+n).toISOString();
 const old={jeepneyId:'id',directionId:'route',position:{latitude:10.26,longitude:123.86,heading:45,fixTime:iso(0)},
   availableUntil:iso(10000),routeCompliance:'ON_ROUTE'};
-const shadow={...old,writerFence:'10',contextVersion:'2'};
+const shadow={...old,writerFence:'10',contextVersion:'2',commuterEligible:true};
 const snapshot={availability:'AVAILABLE',snapshotAt:iso(0),vehicles:[old]};
 test('hot source only overlays same authorized fence/context and cannot extend lease',()=>{
   let record=shadow;const index={get:id=>id==='id'?record:null};
@@ -22,4 +22,31 @@ test('unmatched, foreign or newer unauthorized vehicle never enters via shadow p
   const index={get:()=>({...shadow,position:{...shadow.position,latitude:11}})};
   assert.equal(captureAuthorizedProjection(snapshot,index).authorized.size,0);
   assert.equal(adaptiveFromAuthorized(captureAuthorizedProjection(snapshot,index),index,true,instant).vehicles.length,0);
+});
+
+
+test('canonical route and positive observed direction are rechecked on every hot fix',()=>{
+  const routeId='a5000000-0000-4000-8000-000000000001';
+  const current={...shadow,routeId};
+  let record=current;
+  const index={get:()=>record};
+  const authorized={...snapshot,vehicles:[{...old,routeId}]};
+  const source=captureAuthorizedProjection(authorized,index);
+  assert.equal(source.authorized.size,1);
+  for(const changed of [
+    {...current,directionId:null,routeCompliance:'UNKNOWN',commuterEligible:false},
+    {...current,directionId:'return'},
+    {...current,commuterEligible:false},
+    {...current,routeId:null},
+    {...current,routeId:'a5000000-0000-4000-8000-000000000002'},
+    {...current,contextVersion:'3'},
+    {...current,writerFence:'11'},
+  ]){
+    record=changed;
+    assert.equal(adaptiveFromAuthorized(source,index,true,instant).vehicles.length,0);
+  }
+  record=shadow; // legacy private packet without canonical route cannot match new REST
+  assert.equal(captureAuthorizedProjection(authorized,index).authorized.size,0);
+  record={...current,directionId:null,routeCompliance:'UNKNOWN',commuterEligible:false};
+  assert.equal(captureAuthorizedProjection({...snapshot,vehicles:[{...old,directionId:null,routeCompliance:'UNKNOWN'}]},index).authorized.size,0);
 });

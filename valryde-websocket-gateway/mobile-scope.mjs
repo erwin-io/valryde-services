@@ -48,17 +48,18 @@ export function canonicalDigest(scope, snapshot) {
     const point = row?.position;
     if (typeof row?.jeepneyId !== 'string' || !uuid.test(row.jeepneyId) ||
       (row.directionId !== null && (typeof row.directionId !== 'string' || !uuid.test(row.directionId))) ||
-      !compliance.has(row.routeCompliance) || !numeric(point?.latitude, -90, 90) ||
+      (row.routeId !== undefined && row.routeId !== null && (typeof row.routeId !== 'string' || !uuid.test(row.routeId))) ||
+      !compliance.has(row.routeCompliance) || (row.directionId === null && row.routeCompliance === 'ON_ROUTE') || !numeric(point?.latitude, -90, 90) ||
       !numeric(point.longitude, -180, 180) || !Number.isFinite(point.heading) || point.heading < 0 || point.heading >= 360) {
       throw new Error('Invalid tracking vehicle');
     }
     const id = row.jeepneyId.toLowerCase();
     const direction = row.directionId?.toLowerCase() ?? null;
     if (seen.has(id) || (scope.kind === 'route-direction' &&
-      (direction !== scope.id || row.routeCompliance !== 'ON_ROUTE'))) throw new Error('Invalid scope vehicle');
+      (direction !== scope.id || row.routeCompliance !== 'ON_ROUTE' || row.routeId === null))) throw new Error('Invalid scope vehicle');
     seen.add(id);
     const metadata = scope.kind === 'route-direction' ? commuterPublicMetadata(row) : {};
-    return [id, direction, row.routeCompliance, iso(row.availableUntil), point.latitude, point.longitude,
+    return [id, row.routeId?.toLowerCase() ?? null, direction, row.routeCompliance, iso(row.availableUntil), point.latitude, point.longitude,
       point.heading, iso(point.fixTime), ...(scope.kind === 'route-direction'
         ? [metadata.plateNo ?? null, metadata.colorHex ?? null] : [])];
   });
