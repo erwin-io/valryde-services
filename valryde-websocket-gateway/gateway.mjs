@@ -84,7 +84,9 @@ export function createGateway({ origins, authorize, readRevision, readScope, pol
             }
             if(liveIndex){
               state.source=captureAuthorizedProjection(result.snapshot,liveIndex);
-              state.unsubscribe??=liveIndex.subscribeArea(state.scope.id,state.scope.center,()=>scheduleAdaptive(socket,state));
+              state.unsubscribe??=(state.scope.center
+                ? liveIndex.subscribeArea(state.scope.id,state.scope.center,()=>scheduleAdaptive(socket,state))
+                : liveIndex.subscribe(state.scope.id,()=>scheduleAdaptive(socket,state)));
               refreshAdaptive(socket,state);
             }else sendProjection(socket,state,result.snapshot);
           } else {
@@ -124,7 +126,7 @@ export function createGateway({ origins, authorize, readRevision, readScope, pol
       return;
     }
     mobile.set(socket, { scope, token, clearAuth, next: 0, working: false, cancel: new AbortController(),
-      projection: scope.center ? createProximityProjection(scope) : undefined,
+      projection: scope.center || (delta && scope.kind==='route-direction') ? createProximityProjection(scope) : undefined,
       encodeDelta: delta ? createDeltaEncoder() : undefined });
     scopeTimer ??= setInterval(pollScopes, Math.max(10, Math.min(250, scopePollMs)));
     pollScopes();
@@ -167,7 +169,7 @@ export function createGateway({ origins, authorize, readRevision, readScope, pol
           const state = mobile.get(socket);
           try {
             const value = JSON.parse(data.toString());
-            const scope = state?.projection && validateScope({...state.scope, center: value.center});
+            const scope = state?.projection && state.scope.center && validateScope({...state.scope, center: value.center});
             if (!scope?.center || state.digest === undefined || value?.type !== 'update-center' ||
                 Object.keys(value).length !== 2) { scopedClose(socket, 1008, 'Read only'); return; }
             const instant = Date.now();
@@ -199,7 +201,7 @@ export function createGateway({ origins, authorize, readRevision, readScope, pol
             const scope = validateScope(value.scope);
             const delta = Object.hasOwn(value, 'capabilities');
             if (scope === null || req.url !== '/api/ws' || Object.keys(value).length !== (delta ? 4 : 3) ||
-                (delta && (!scope.center || !Array.isArray(value.capabilities) || value.capabilities.length !== 1 ||
+                (delta && (scope.kind !== 'route-direction' || !Array.isArray(value.capabilities) || value.capabilities.length !== 1 ||
                   value.capabilities[0] !== 'tracking-delta-v1'))) {
               socket.close(1008, 'Tracking scope not authorized'); return;
             }

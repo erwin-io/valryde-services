@@ -9,8 +9,9 @@ export function distanceMeters(a, b) {
   return 2 * earthRadiusMeters * Math.asin(Math.sqrt(Math.min(1, Math.max(0, h))));
 }
 
-// This opt-in projection is scoped after server-authorized REST. It is NOT
-// the shared Redis/H3 production feed, and does not change legacy subscriptions.
+// Every projection follows a server-authorized direction. Nearby scope adapts by
+// the explicitly supplied center; route-only scope emits measured fixes without
+// geographic filtering or collecting the rider location.
 export function createProximityProjection(scope, now = Date.now) {
   let live = new Set();
   let estimates = new Map();
@@ -28,14 +29,16 @@ export function createProximityProjection(scope, now = Date.now) {
       if (!Number.isFinite(fixTime) || !Number.isFinite(expiry) || fixTime > instant ||
         instant - fixTime >= 30_000 || expiry <= instant || row.routeCompliance !== 'ON_ROUTE' ||
         typeof row.directionId !== 'string' || row.directionId.toLowerCase() !== scope.id) continue;
+      const position = { latitude: row.position.latitude, longitude: row.position.longitude,
+        heading: row.position.heading, fixTime: row.position.fixTime };
+      const publicRow = { jeepneyId: id, directionId: row.directionId, routeCompliance: row.routeCompliance,
+        ...commuterPublicMetadata(row), availableUntil: row.availableUntil, position };
+      if (!center) { vehicles.push({ ...publicRow, tier: 'live' }); continue; }
       const d = distanceMeters(center, row.position);
       const isLive = d <= (live.has(id) ? 3000 : 2500);
       if (!isLive && d > 5000) continue;
       // Distant relevant vehicles remain estimates; never invent coordinates.
-      const position = { latitude: row.position.latitude, longitude: row.position.longitude,
-        heading: row.position.heading, fixTime: row.position.fixTime };
-      const projected = { jeepneyId: id, directionId: row.directionId, routeCompliance: row.routeCompliance,
-        ...commuterPublicMetadata(row), availableUntil: row.availableUntil, position, tier: isLive ? 'live' : 'estimated',
+      const projected = { ...publicRow, tier: isLive ? 'live' : 'estimated',
         distanceMeters: Math.round(d) };
       if (isLive) {
         nextLive.add(id);
