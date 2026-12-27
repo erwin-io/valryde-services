@@ -156,30 +156,70 @@ export const liveChannel=prefix+':updates';
 // Subscribe before scanning, allowing ordered deltas to race safely with the
 // current snapshot. On disconnect the in-memory projection is explicitly
 // unavailable and callers must fail closed, not mark a durable checkpoint live.
-export async function loadLiveRouteIndex(command, subscriber, index) {
-  let ready=false, generation=0, subscribed=false, closed=false, queued=false;
+export async function loadLiveRouteIndex(command, subscriber, index, {retryBaseMs=1000,retryMaxMs=5000}={}) {
+  let ready=false, generation=0, subscribed=false, closed=false, inFlight, retryTimer, failures=0;
+  let waiting, resolveWaiting;
+  const connected=()=>command.isReady&&subscriber.isReady;
+  const isReady=()=>!closed&&ready&&connected();
+  const settleWaiters=()=>{resolveWaiting?.();waiting=undefined;resolveWaiting=undefined;};
+  const clearRetry=()=>{clearTimeout(retryTimer);retryTimer=undefined;};
   const unavailable=()=>{ready=false;generation++;index.reset();};
-  subscriber.on('error',unavailable);subscriber.on('end',unavailable);subscriber.on('reconnecting',unavailable);
-  const parse=value=>{try{index.apply(JSON.parse(value));}catch{/* malformed private packet ignored */}};
-  const rebuild=async()=>{
-    if(closed||!command.isReady||!subscriber.isReady)return;
+  const disconnect=()=>{clearRetry();unavailable();scheduleRetry();};
+  const parse=value=>{if(closed)return;try{index.apply(JSON.parse(value));}catch{/* malformed private packet ignored */}};
+  const scheduleRetry=()=>{
+    if(closed||retryTimer||!connected()||isReady())return;
+    const backoff=Math.min(retryMaxMs,retryBaseMs*2**Math.min(failures,10));
+    retryTimer=setTimeout(()=>{retryTimer=undefined;void rebuild();},backoff);
+    retryTimer.unref?.();
+  };
+  // Exactly one subscribe/scan per worker, even when both sockets become ready
+  // together. A failed scan must not strand the worker until the next restart.
+  function rebuild(){
+    if(closed||!connected())return Promise.resolve();
+    if(inFlight)return inFlight;
+    clearRetry();
     unavailable();
     const attempt=generation;
-    if(!subscribed){await subscriber.subscribe(liveChannel,parse);subscribed=true;}
-    for await(const keys of command.scanIterator({MATCH:prefix+':vehicle:*:latest',COUNT:200})){
-      const list=Array.isArray(keys)?keys:[keys];
-      for(const key of list){const payload=await command.get(key);if(payload)parse(payload);}
-    }
-    if(attempt===generation&&command.isReady&&subscriber.isReady)ready=true;
-  };
-  const schedule=()=>{
-    if(queued||closed)return;
-    queued=true;
-    queueMicrotask(()=>{queued=false;void rebuild().catch(unavailable);});
-  };
-  command.on('error',unavailable);command.on('end',unavailable);command.on('reconnecting',unavailable);
-  command.on('ready',schedule);subscriber.on('ready',schedule);
+    inFlight=Promise.resolve().then(async()=>{
+      if(!subscribed){await subscriber.subscribe(liveChannel,parse);subscribed=true;}
+      for await(const keys of command.scanIterator({MATCH:prefix+':vehicle:*:latest',COUNT:200})){
+        if(closed||attempt!==generation)return;
+        const list=Array.isArray(keys)?keys:[keys];
+        for(const key of list){
+          const payload=await command.get(key);
+          if(closed||attempt!==generation)return;
+          if(payload)parse(payload);
+        }
+      }
+      if(!closed&&attempt===generation&&connected()){
+        ready=true;failures=0;settleWaiters();
+      }
+    }).catch(()=>{
+      // Read or subscribe errors can occur while the clients still report ready.
+      // Clear incomplete projections and retry once the shared store is reachable.
+      unavailable();failures++;
+    }).finally(()=>{inFlight=undefined;scheduleRetry();});
+    return inFlight;
+  }
+  const onReady=()=>{if(!closed&&!isReady()&&!retryTimer)void rebuild();};
+  for(const client of [command,subscriber]){
+    client.on('error',disconnect);client.on('end',disconnect);client.on('reconnecting',disconnect);
+    client.on('ready',onReady);
+  }
+  // Preserve fail-closed behavior on a disconnected socket; Node Redis will
+  // report ready after reconnect, even if the prior scan failed.
   await rebuild();
-  return {isReady:()=>ready&&command.isReady&&subscriber.isReady,
-    rebuild,async close(){closed=true;unavailable();await subscriber.unsubscribe(liveChannel);}};
+  return {isReady,rebuild,waitReady(){
+    if(isReady()||closed)return Promise.resolve();
+    if(!waiting)waiting=new Promise(resolve=>{resolveWaiting=resolve;});
+    if(!inFlight&&!retryTimer&&connected())void rebuild();
+    return waiting;
+  },async close(){
+    closed=true;clearRetry();unavailable();settleWaiters();
+    for(const client of [command,subscriber]){
+      client.off('error',disconnect);client.off('end',disconnect);client.off('reconnecting',disconnect);
+      client.off('ready',onReady);
+    }
+    if(subscribed&&subscriber.isReady)await subscriber.unsubscribe(liveChannel);
+  }};
 }

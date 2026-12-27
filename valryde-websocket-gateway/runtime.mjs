@@ -67,7 +67,7 @@ export function createRuntime(env=process.env,options={}) {
     if(closed||hub?.isReady()===true)return;
     let timer;
     try {
-      await Promise.race([ready,new Promise(resolve=>{timer=setTimeout(resolve,5000);})]);
+      await Promise.race([ready.then(()=>hub?.waitReady()),new Promise(resolve=>{timer=setTimeout(resolve,5000);})]);
     } finally { clearTimeout(timer); }
   }
   const expiration=setInterval(()=>liveIndex.expire(),1000);expiration.unref();

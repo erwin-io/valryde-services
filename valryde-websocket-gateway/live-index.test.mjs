@@ -1,7 +1,9 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {latLngToCell} from 'h3-js';
-import {LiveRouteIndex} from './live-index.mjs';
+import {LiveRouteIndex,loadLiveRouteIndex} from './live-index.mjs';
+import {EventEmitter} from 'node:events';
+import {setTimeout as pause} from 'node:timers/promises';
 const route='d5000000-0000-4000-8000-000000000001',other='d5000000-0000-4000-8000-000000000002';
 const center={latitude:10.32,longitude:123.9};
 const id=n=>'d6000000-0000-4000-8000-'+n.toString().padStart(12,'0');
@@ -116,4 +118,99 @@ test('one canonical assigned route transitions from outbound to unresolved to co
   // Even if an invalid packet says eligible, no canonical assignment means no public direction.
   assert.equal(index.apply(row(1,100,{routeId:null,directionId:other,revision:'9007199254740997'})),true);
   assert.equal(index.candidates(other,center).length,0);
+});
+
+function fixtureConnections({failScan=0,failSubscribe=0,scanDelay=0}={}){
+  const command=Object.assign(new EventEmitter(),{isReady:true});
+  const subscriber=Object.assign(new EventEmitter(),{isReady:true});
+  const stats={scans:0,active:0,maxConcurrent:0,subscriptions:0};
+  const records=new Map([[id(1),row(1,100)]]);
+  command.scanIterator=async function*(){
+    stats.scans++;stats.active++;stats.maxConcurrent=Math.max(stats.maxConcurrent,stats.active);
+    try{if(scanDelay)await pause(scanDelay);if(failScan-->0)throw Error('scan_temporarily_failed');yield [...records.keys()];}
+    finally{stats.active--;}
+  };
+  command.get=async key=>JSON.stringify(records.get(key));
+  subscriber.subscribe=async()=>{stats.subscriptions++;if(failSubscribe-->0)throw Error('subscribe_temporarily_failed');};
+  subscriber.unsubscribe=async()=>{};
+  return {command,subscriber,records,stats};
+}
+
+test('cold Redis scan failure fails closed then retries without a new socket event or per-viewer scan',async()=>{
+  const {command,subscriber,stats}=fixtureConnections({failScan:1});
+  const index=new LiveRouteIndex(()=>start);
+  const hub=await loadLiveRouteIndex(command,subscriber,index,{retryBaseMs:5,retryMaxMs:20});
+  try{
+    assert.equal(hub.isReady(),false);assert.equal(index.get(id(1)),null);
+    const pending=Array.from({length:40},()=>hub.waitReady());
+    await Promise.race([Promise.all(pending),pause(500).then(()=>assert.fail('Shared index did not recover'))]);
+    assert.equal(hub.isReady(),true);assert.equal(index.get(id(1)).jeepneyId,id(1));
+    assert.equal(stats.scans,2);assert.equal(stats.maxConcurrent,1);
+  }finally{await hub.close();}
+});
+
+test('initial subscriber failure recovers through bounded retry and shutdown cancels future work',async()=>{
+  const {command,subscriber,stats}=fixtureConnections({failSubscribe:1});
+  const index=new LiveRouteIndex(()=>start);
+  const hub=await loadLiveRouteIndex(command,subscriber,index,{retryBaseMs:5,retryMaxMs:20});
+  try{
+    assert.equal(hub.isReady(),false);assert.equal(index.get(id(1)),null);
+    await Promise.race([hub.waitReady(),pause(500).then(()=>assert.fail('Subscriber did not recover'))]);
+    assert.equal(stats.subscriptions,2);assert.equal(stats.scans,1);assert.ok(hub.isReady());
+    command.emit('error',new Error('connection interrupted'));
+    assert.equal(hub.isReady(),false);assert.equal(index.get(id(1)),null);
+  }finally{await hub.close();}
+  const scans=stats.scans;await pause(40);assert.equal(stats.scans,scans);
+});
+
+test('simultaneous socket reconnect and repeated recovery requests share a single scan; disconnect invalidates delayed scan',async()=>{
+  const {command,subscriber,stats,records}=fixtureConnections({scanDelay:20});
+  const index=new LiveRouteIndex(()=>start);
+  const hub=await loadLiveRouteIndex(command,subscriber,index,{retryBaseMs:5,retryMaxMs:20});
+  try{
+    assert.ok(hub.isReady());
+    command.isReady=false;command.emit('reconnecting');assert.equal(index.get(id(1)),null);
+    command.isReady=true;command.emit('ready');subscriber.emit('ready');
+    const first=hub.rebuild();
+    assert.equal(hub.rebuild(),first);
+    await pause(4);
+    command.isReady=false;command.emit('reconnecting');
+    records.clear();records.set(id(2),row(2,200));
+    command.isReady=true;command.emit('ready');subscriber.emit('ready');
+    await Promise.race([hub.waitReady(),pause(500).then(()=>assert.fail('Reconnect did not recover'))]);
+    assert.equal(stats.maxConcurrent,1);assert.ok(hub.isReady());assert.equal(index.get(id(1)),null);
+    assert.equal(index.get(id(2)).jeepneyId,id(2));
+  }finally{await hub.close();}
+});
+
+test('actual Redis: killed socket recovers current records and live subscription', {skip:!redisUrl,timeout:12000},async()=>{
+  const {createClient}=await import('redis');
+  const {randomUUID}=await import('node:crypto');
+  const publisher=createClient({url:redisUrl}),command=createClient({url:redisUrl,socket:{reconnectStrategy:()=>100}}),subscriber=command.duplicate();
+  for(const client of [publisher,command,subscriber])client.on('error',()=>{});
+  await Promise.all([publisher.connect(),command.connect(),subscriber.connect()]);
+  const vehicle=randomUUID(),key='valryde:tracking:v1:vehicle:{'+vehicle+'}:latest';
+  const now=Date.now(),point={...row(1,100).position,fixTime:new Date(now).toISOString()};
+  const initial={...row(1,100),jeepneyId:vehicle,position:point,availableUntil:new Date(now+30000).toISOString()};
+  const index=new LiveRouteIndex();let hub;
+  async function until(predicate){for(let i=0;i<500;i++){if(predicate())return;await pause(10);}assert.fail('Redis reconnect did not recover');}
+  try{
+    await publisher.set(key,JSON.stringify(initial),{EX:30});
+    const handle=await subscriber.sendCommand(['CLIENT','ID']);
+    hub=await loadLiveRouteIndex(command,subscriber,index,{retryBaseMs:10,retryMaxMs:100});
+    assert.ok(hub.isReady());assert.equal(index.get(vehicle)?.revision,initial.revision);
+    let invalidated=false;subscriber.once('reconnecting',()=>{invalidated=true;assert.equal(hub.isReady(),false);assert.equal(index.get(vehicle),null);});
+    await publisher.sendCommand(['CLIENT','KILL','ID',String(handle)]);
+    await until(()=>invalidated);
+    const recovered={...initial,revision:'9007199254740995'};
+    await publisher.set(key,JSON.stringify(recovered),{EX:30});
+    await until(()=>hub.isReady()&&index.get(vehicle)?.revision===recovered.revision);
+    const live={...recovered,revision:'9007199254740996'};
+    await publisher.set(key,JSON.stringify(live),{EX:30});
+    await publisher.publish('valryde:tracking:v1:updates',JSON.stringify(live));
+    await until(()=>index.get(vehicle)?.revision===live.revision);
+  }finally{
+    await hub?.close().catch(()=>{});await publisher.del(key);
+    await Promise.allSettled([publisher.quit(),command.quit(),subscriber.quit()]);
+  }
 });
