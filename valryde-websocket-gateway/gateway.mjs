@@ -83,8 +83,11 @@ export function createGateway({ origins, authorize, readRevision, readScope, pol
               emit(socket, 'ready', 'push');
             }
             if(liveIndex){
-              state.source=captureAuthorizedProjection(result.snapshot,liveIndex);
-              state.unsubscribe??=(state.scope.center
+              state.source=captureAuthorizedProjection(result.snapshot,liveIndex,state.source);
+              if(state.scope.kind==='route'){
+                state.unsubscribe?.();
+                state.unsubscribe=liveIndex.subscribeVehicles([...state.source.authorized.keys()],()=>scheduleAdaptive(socket,state));
+              }else state.unsubscribe??=(state.scope.center
                 ? liveIndex.subscribeArea(state.scope.id,state.scope.center,()=>scheduleAdaptive(socket,state))
                 : liveIndex.subscribe(state.scope.id,()=>scheduleAdaptive(socket,state)));
               refreshAdaptive(socket,state);
@@ -126,7 +129,7 @@ export function createGateway({ origins, authorize, readRevision, readScope, pol
       return;
     }
     mobile.set(socket, { scope, token, clearAuth, next: 0, working: false, cancel: new AbortController(),
-      projection: scope.center || (delta && scope.kind==='route-direction') ? createProximityProjection(scope) : undefined,
+      projection: scope.center || (delta && ['route-direction','route'].includes(scope.kind)) ? createProximityProjection(scope) : undefined,
       encodeDelta: delta ? createDeltaEncoder() : undefined });
     scopeTimer ??= setInterval(pollScopes, Math.max(10, Math.min(250, scopePollMs)));
     pollScopes();
@@ -182,7 +185,9 @@ export function createGateway({ origins, authorize, readRevision, readScope, pol
             if(liveIndex){
               state.unsubscribe?.();
               clearTimeout(state.projectionTimer);state.projectionTimer=undefined;
-              state.unsubscribe=liveIndex.subscribeArea(scope.id,scope.center,()=>scheduleAdaptive(socket,state));
+              state.unsubscribe=scope.kind==='route'
+                ? liveIndex.subscribeVehicles([...state.source.authorized.keys()],()=>scheduleAdaptive(socket,state))
+                : liveIndex.subscribeArea(scope.id,scope.center,()=>scheduleAdaptive(socket,state));
               refreshAdaptive(socket,state);
             }
             state.next = 0;
@@ -201,7 +206,7 @@ export function createGateway({ origins, authorize, readRevision, readScope, pol
             const scope = validateScope(value.scope);
             const delta = Object.hasOwn(value, 'capabilities');
             if (scope === null || req.url !== '/api/ws' || Object.keys(value).length !== (delta ? 4 : 3) ||
-                (delta && (scope.kind !== 'route-direction' || !Array.isArray(value.capabilities) || value.capabilities.length !== 1 ||
+                (delta && (!['route-direction','route'].includes(scope.kind) || !Array.isArray(value.capabilities) || value.capabilities.length !== 1 ||
                   value.capabilities[0] !== 'tracking-delta-v1'))) {
               socket.close(1008, 'Tracking scope not authorized'); return;
             }

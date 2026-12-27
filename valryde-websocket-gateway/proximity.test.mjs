@@ -117,3 +117,17 @@ test('moving rider preserves hysteresis membership without inventing movement',(
   project.updateCenter({latitude:route.center.latitude-600/111195,longitude:route.center.longitude});
   assert.equal(project(snapshot(++now,2499)).vehicles[0].tier,'estimated');
 });
+
+test('route-wide proximity keeps honest unknown direction, preserves distance tiers and updates changed direction metadata',()=>{
+  let now=time;
+  const wide={...route,kind:'route'};
+  const project=createProximityProjection(wide,()=>now);
+  const unknown={routeId:wide.id,directionId:null,routeCompliance:'UNKNOWN'};
+  const first=project(snapshot(now,3200,unknown)).vehicles[0];
+  assert.equal(first.directionId,null);assert.equal(first.routeId,wide.id);assert.equal(first.tier,'estimated');
+  const reverse={...unknown,directionId:'d5000000-0000-4000-8000-000000000009',routeCompliance:'ON_ROUTE'};
+  const changed=project(snapshot(++now,3200,reverse)).vehicles[0];
+  assert.equal(changed.directionId,reverse.directionId);assert.equal(changed.routeCompliance,'ON_ROUTE');
+  assert.equal(project(snapshot(++now,5001,reverse)).vehicles.length,0);
+  assert.equal(project(snapshot(++now,100,{...unknown,routeCompliance:'OFF_ROUTE'})).vehicles.length,0);
+});

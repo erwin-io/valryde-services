@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
-const kinds = new Set(['route-direction', 'fleet-group']);
+const kinds = new Set(['route-direction', 'route', 'fleet-group']);
 const compliance = new Set(['ON_ROUTE', 'OFF_ROUTE', 'UNKNOWN']);
 const limit = 512 * 1024;
 
@@ -11,7 +11,7 @@ export function validateScope(scope) {
     typeof scope.id !== 'string' || !uuid.test(scope.id)) return null;
   const hasCenter = Object.hasOwn(scope, 'center');
   if (Object.keys(scope).length !== (hasCenter ? 3 : 2)) return null;
-  if (hasCenter && (scope.kind !== 'route-direction' || !scope.center ||
+  if (hasCenter && (!['route-direction','route'].includes(scope.kind) || !scope.center ||
     Object.keys(scope.center).length !== 2 || !numeric(scope.center.latitude, -90, 90) ||
     !numeric(scope.center.longitude, -180, 180))) return null;
   return { kind: scope.kind, id: scope.id.toLowerCase(), ...(hasCenter ? {
@@ -56,11 +56,11 @@ export function canonicalDigest(scope, snapshot) {
     const id = row.jeepneyId.toLowerCase();
     const direction = row.directionId?.toLowerCase() ?? null;
     if (seen.has(id) || (scope.kind === 'route-direction' &&
-      (direction !== scope.id || row.routeCompliance !== 'ON_ROUTE' || row.routeId === null))) throw new Error('Invalid scope vehicle');
+      (direction !== scope.id || row.routeCompliance !== 'ON_ROUTE' || row.routeId === null)) || (scope.kind === 'route' && (row.routeId?.toLowerCase() !== scope.id || !((direction !== null && row.routeCompliance === 'ON_ROUTE') || (direction === null && row.routeCompliance === 'UNKNOWN'))))) throw new Error('Invalid scope vehicle');
     seen.add(id);
-    const metadata = scope.kind === 'route-direction' ? commuterPublicMetadata(row) : {};
+    const metadata = ['route-direction','route'].includes(scope.kind) ? commuterPublicMetadata(row) : {};
     return [id, row.routeId?.toLowerCase() ?? null, direction, row.routeCompliance, iso(row.availableUntil), point.latitude, point.longitude,
-      point.heading, iso(point.fixTime), ...(scope.kind === 'route-direction'
+      point.heading, iso(point.fixTime), ...(['route-direction','route'].includes(scope.kind)
         ? [metadata.plateNo ?? null, metadata.colorHex ?? null] : [])];
   });
   rows.sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0);
@@ -90,7 +90,7 @@ async function boundedJson(response) {
 
 export function createScopeReader(authOrigin, request = fetch, {includeSnapshot=false,timeoutMs=2500}={}) {
   return async (scope, token, cancel) => {
-    const collection = scope.kind === 'route-direction' ? 'route-directions' : 'groups';
+    const collection = scope.kind === 'route-direction' ? 'route-directions' : scope.kind === 'route' ? 'routes' : 'groups';
     const url = new URL('/api/tracking/' + collection + '/' + scope.id + '/vehicles', authOrigin);
     const response = await request(url, { headers: { Authorization: 'Bearer ' + token },
       cache: 'no-store', redirect: 'error', signal: AbortSignal.any([cancel, AbortSignal.timeout(timeoutMs)]) });

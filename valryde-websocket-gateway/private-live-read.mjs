@@ -32,7 +32,7 @@ function project(row) {
   return {schemaVersion:row.schemaVersion,jeepneyId:row.jeepneyId,writerFence:row.writerFence,
     contextVersion:row.contextVersion,revision:row.revision,routeId:row.routeId??null,directionId:row.directionId,
     routeCompliance:row.routeCompliance,trackerStatus:row.trackerStatus,motionStatus:row.motionStatus,
-    commuterEligible:row.commuterEligible,distanceM:row.distanceM,availableUntil:row.availableUntil,
+    commuterEligible:row.commuterEligible,routeCorridorEligible:row.routeCorridorEligible===true,distanceM:row.distanceM,availableUntil:row.availableUntil,
     position:{latitude:p.latitude,longitude:p.longitude,heading:p.heading,fixTime:p.fixTime,speedKph:p.speedKph}};
 }
 export function createPrivateLiveRead({secret,liveIndex,liveReady,waitLiveReady}) {

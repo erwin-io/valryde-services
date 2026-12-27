@@ -27,11 +27,13 @@ export function createProximityProjection(scope, now = Date.now) {
       const id = row.jeepneyId;
       const fixTime = Date.parse(row.position.fixTime), expiry = Date.parse(row.availableUntil);
       if (!Number.isFinite(fixTime) || !Number.isFinite(expiry) || fixTime > instant ||
-        instant - fixTime >= 30_000 || expiry <= instant || row.routeCompliance !== 'ON_ROUTE' ||
-        typeof row.directionId !== 'string' || row.directionId.toLowerCase() !== scope.id) continue;
+        instant - fixTime >= 30_000 || expiry <= instant || (scope.kind==='route'
+          ? row.routeId!==scope.id || !((typeof row.directionId==='string' && row.routeCompliance==='ON_ROUTE') ||
+              (row.directionId===null && row.routeCompliance==='UNKNOWN'))
+          : row.routeCompliance !== 'ON_ROUTE' || typeof row.directionId !== 'string' || row.directionId.toLowerCase() !== scope.id)) continue;
       const position = { latitude: row.position.latitude, longitude: row.position.longitude,
         heading: row.position.heading, fixTime: row.position.fixTime };
-      const publicRow = { jeepneyId: id, directionId: row.directionId, routeCompliance: row.routeCompliance,
+      const publicRow = { jeepneyId: id, ...(scope.kind==='route'?{routeId:row.routeId}:{}), directionId: row.directionId, routeCompliance: row.routeCompliance,
         ...commuterPublicMetadata(row), availableUntil: row.availableUntil, position };
       if (!center) { vehicles.push({ ...publicRow, tier: 'live' }); continue; }
       const d = distanceMeters(center, row.position);
@@ -48,7 +50,8 @@ export function createProximityProjection(scope, now = Date.now) {
         // Update estimates no more often than 30s; never extend their actual expiry.
         const retain = previous && instant - previous.emittedAt < 30_000 &&
           Date.parse(previous.row.availableUntil) > instant && previous.row.plateNo === projected.plateNo &&
-          previous.row.colorHex === projected.colorHex;
+          previous.row.colorHex === projected.colorHex && previous.row.directionId === projected.directionId &&
+          previous.row.routeCompliance === projected.routeCompliance;
         const sample = retain ? previous : { row: projected, emittedAt: instant };
         nextEstimates.set(id, sample);
         vehicles.push(sample.row);

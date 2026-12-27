@@ -50,3 +50,21 @@ test('canonical route and positive observed direction are rechecked on every hot
   record={...current,directionId:null,routeCompliance:'UNKNOWN',commuterEligible:false};
   assert.equal(captureAuthorizedProjection({...snapshot,vehicles:[{...old,directionId:null,routeCompliance:'UNKNOWN'}]},index).authorized.size,0);
 });
+
+test('route-wide reauthorization race retains prior confirmed fence/context only when REST still explicitly includes vehicle',()=>{
+  const routeId='d5010000-0000-4000-8000-000000000001',jeepneyId='d6000000-0000-4000-8000-000000000001',directionId='d5000000-0000-4000-8000-000000000001';
+  const now=Date.now(),iso=n=>new Date(now+n).toISOString();
+  const row={jeepneyId,routeId,directionId,routeCompliance:'ON_ROUTE',availableUntil:iso(20000),position:{latitude:10,longitude:123,heading:0,fixTime:iso(-2000)}};
+  const snapshot={scope:{kind:'route',id:routeId},availability:'AVAILABLE',snapshotAt:iso(0),vehicles:[row]};
+  let hot={...row,writerFence:'1',contextVersion:'1',commuterEligible:true};
+  const index={get:()=>hot};
+  const previous=captureAuthorizedProjection(snapshot,index);
+  hot={...hot,position:{...hot.position,latitude:10.01,fixTime:iso(-1000)},availableUntil:iso(25000)};
+  const raced=captureAuthorizedProjection({...snapshot,vehicles:[{...row,availableUntil:iso(15000)}]},index,previous);
+  assert.equal(adaptiveFromAuthorized(raced,index,true,now,snapshot.scope).vehicles[0].position.latitude,10.01);
+  assert.equal(adaptiveFromAuthorized(raced,index,true,now,snapshot.scope).vehicles[0].availableUntil,iso(15000));
+  assert.equal(captureAuthorizedProjection(snapshot,index).authorized.size,0);
+  assert.equal(captureAuthorizedProjection({...snapshot,vehicles:[]},index,previous).authorized.size,0);
+  hot={...hot,contextVersion:'2'};
+  assert.equal(captureAuthorizedProjection(snapshot,index,previous).authorized.size,0);
+});

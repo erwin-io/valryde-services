@@ -152,3 +152,20 @@ test('scope admission and in-flight REST caps are enforced', {timeout:8000}, asy
     release();sockets.forEach(s=>s.terminate());await new Promise(resolve=>gateway.close(resolve));
   }
 });
+
+test('route-wide REST reader accepts both directions and honest unknown; foreign and off-route rejected', async()=>{
+  const wide={kind:'route',id:'d5010000-0000-4000-8000-000000000001'};
+  const unknown={...vehicle,routeId:wide.id,directionId:null,routeCompliance:'UNKNOWN'};
+  assert.deepEqual(validateScope({...wide,center:{latitude:10,longitude:123}}),{...wide,center:{latitude:10,longitude:123}});
+  assert.doesNotThrow(()=>canonicalDigest(wide,snapshot(wide,[{...vehicle,routeId:wide.id,directionId:different.id}])));
+  assert.doesNotThrow(()=>canonicalDigest(wide,snapshot(wide,[unknown])));
+  assert.throws(()=>canonicalDigest(wide,snapshot(wide,[{...unknown,routeCompliance:'OFF_ROUTE'}])),/Invalid scope/);
+  assert.throws(()=>canonicalDigest(wide,snapshot(wide,[{...unknown,routeId:route.id}])),/Invalid scope/);
+  const value=snapshot(wide,[unknown]);
+  const read=createScopeReader(origin,async(url,options)=>{
+    assert.equal(url.href,origin+'/api/tracking/routes/'+wide.id+'/vehicles');
+    assert.equal(options.headers.Authorization,'Bearer '+commuter);
+    return Response.json(value);
+  },{includeSnapshot:true});
+  assert.equal((await read(wide,commuter,new AbortController().signal)).digest,canonicalDigest(wide,value));
+});
