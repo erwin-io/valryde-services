@@ -131,3 +131,16 @@ test('route-wide proximity keeps honest unknown direction, preserves distance ti
   assert.equal(project(snapshot(++now,5001,reverse)).vehicles.length,0);
   assert.equal(project(snapshot(++now,100,{...unknown,routeCompliance:'OFF_ROUTE'})).vehicles.length,0);
 });
+
+test('route-wide optional speed validates measured number and preserves zero without expanding old scopes',()=>{
+  const wide={...route,kind:'route'};
+  for(const speedKph of [undefined,null,-1,0,18.75,300,301,Infinity,NaN,'35']){
+    const read=snapshot(time,100,{routeId:wide.id});
+    read.vehicles[0].position.speedKph=speedKph;
+    const vehicle=createProximityProjection(wide,()=>time)(read).vehicles[0];
+    const valid=typeof speedKph==='number'&&Number.isFinite(speedKph)&&speedKph>=0&&speedKph<=300;
+    assert.equal(Object.hasOwn(vehicle.position,'speedKph'),valid);
+    if(valid)assert.equal(vehicle.position.speedKph,speedKph);
+    assert.equal(Object.hasOwn(createProximityProjection(route,()=>time)(read).vehicles[0].position,'speedKph'),false);
+  }
+});

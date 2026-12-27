@@ -1,3 +1,5 @@
+import { measuredSpeed } from './mobile-scope.mjs';
+
 // Redis-derived delivery never grants visibility. Match the initial per-session
 // REST authorization snapshot to shadow telemetry before permitting delta
 // overlays; fence/context changes drop the row until REST authorizes again.
@@ -53,6 +55,7 @@ export function adaptiveFromAuthorized(source,index,ready,now=Date.now(),scope) 
     vehicles.push({...allowed.vehicle,...(scope?.kind==='route'?{directionId:live.directionId,routeCompliance:live.routeCompliance}:{}),availableUntil:new Date(expiry).toISOString(),position:{
       latitude:live.position.latitude,longitude:live.position.longitude,
       heading:live.position.heading,fixTime:live.position.fixTime,
+      ...(scope?.kind==='route'?measuredSpeed(live.position):{}),
     }});
   }
   return {...source.snapshot,snapshotAt:new Date(now).toISOString(),vehicles};

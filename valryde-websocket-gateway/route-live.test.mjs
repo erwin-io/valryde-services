@@ -67,13 +67,13 @@ test('route-wide scope keeps measured terminal pause and reverse direction on sa
  const index=new LiveRouteIndex(), sockets=[];
  let revision=0, reads=0, revoked=false;
  const now=()=>new Date().toISOString();
- function publish(longitude, overrides={}){
-  const fixTime=now(),position={latitude:10.32,longitude,heading:90,fixTime};
+ function publish(longitude, overrides={},speedKph){
+  const fixTime=now(),position={latitude:10.32,longitude,heading:90,fixTime,speedKph};
   assert.equal(index.apply({schemaVersion:1,jeepneyId,routeId,directionId,writerFence:'1',contextVersion:'1',revision:String(++revision),trackerStatus:'ONLINE',
    commuterEligible:true,routeCompliance:'ON_ROUTE',position,cell:latLngToCell(position.latitude,position.longitude,7),
    availableUntil:new Date(Date.parse(fixTime)+25_000).toISOString(),...overrides}),true);
  }
- publish(123.90);
+ publish(123.90,{},0);
  const server=createGateway({origins:new Set([origin]),authorize:async()=>null,readRevision:async()=>0,
   scopePollMs:850,sessionMs:5000,adaptiveCoalesceMs:5,liveIndex:index,liveReady:()=>true,
   readScope:async(scope,bearer)=>{
@@ -95,14 +95,15 @@ test('route-wide scope keeps measured terminal pause and reverse direction on sa
   server.listen(0,'127.0.0.1');await once(server,'listening');
   const a=await open(routeId),b=await open(foreign);
   const first=await wait(a.messages,m=>m.type==='tracking-snapshot'&&m.vehicles.length===1);
-  assert.equal(first.vehicles[0].tier,'live');assert.equal(first.vehicles[0].distanceMeters,undefined);assert.equal(first.vehicles[0].routeId,routeId);
+  assert.equal(first.vehicles[0].tier,'live');assert.equal(first.vehicles[0].distanceMeters,undefined);assert.equal(first.vehicles[0].routeId,routeId);assert.equal(first.vehicles[0].position.speedKph,0);
   await wait(b.messages,m=>m.type==='tracking-snapshot'&&m.vehicles.length===0);
   const initialReads=reads;
-  publish(123.901);
-  await wait(a.messages,m=>m.type==='tracking-delta'&&m.positions.some(p=>p.position.longitude===123.901));
-  publish(123.902,{directionId:null,commuterEligible:false,routeCorridorEligible:true,distanceM:0,routeCompliance:'UNKNOWN'});
+  publish(123.901,{},24.1);
+  const moving=await wait(a.messages,m=>m.type==='tracking-delta'&&m.positions.some(p=>p.position.longitude===123.901));
+  assert.equal(moving.positions[0].position.speedKph,24.1);
+  publish(123.902,{directionId:null,commuterEligible:false,routeCorridorEligible:true,distanceM:0,routeCompliance:'UNKNOWN'},301);
   const second=await wait(a.messages,m=>m.type==='tracking-delta'&&m.positions.some(p=>p.position.longitude===123.902));
-  assert.equal(second.positions[0].directionId,null);assert.equal(second.positions[0].routeCompliance,'UNKNOWN');
+  assert.equal(second.positions[0].position.speedKph,undefined);assert.equal(second.positions[0].directionId,null);assert.equal(second.positions[0].routeCompliance,'UNKNOWN');
   publish(123.9025,{directionId:foreign});
   const reversed=await wait(a.messages,m=>m.type==='tracking-delta'&&m.positions.some(p=>p.position.longitude===123.9025));
   assert.equal(reversed.positions[0].directionId,foreign);

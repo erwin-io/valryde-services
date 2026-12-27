@@ -1,4 +1,4 @@
-import { commuterPublicMetadata } from './mobile-scope.mjs';
+import { commuterPublicMetadata, measuredSpeed } from './mobile-scope.mjs';
 
 const earthRadiusMeters = 6_371_008.8;
 const rad = degrees => degrees * Math.PI / 180;
@@ -32,7 +32,8 @@ export function createProximityProjection(scope, now = Date.now) {
               (row.directionId===null && row.routeCompliance==='UNKNOWN'))
           : row.routeCompliance !== 'ON_ROUTE' || typeof row.directionId !== 'string' || row.directionId.toLowerCase() !== scope.id)) continue;
       const position = { latitude: row.position.latitude, longitude: row.position.longitude,
-        heading: row.position.heading, fixTime: row.position.fixTime };
+        heading: row.position.heading, fixTime: row.position.fixTime,
+        ...(scope.kind==='route'?measuredSpeed(row.position):{}) };
       const publicRow = { jeepneyId: id, ...(scope.kind==='route'?{routeId:row.routeId}:{}), directionId: row.directionId, routeCompliance: row.routeCompliance,
         ...commuterPublicMetadata(row), availableUntil: row.availableUntil, position };
       if (!center) { vehicles.push({ ...publicRow, tier: 'live' }); continue; }

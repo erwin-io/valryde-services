@@ -36,6 +36,11 @@ export function commuterPublicMetadata(row) {
   };
 }
 
+export function measuredSpeed(position) {
+  const speed=position?.speedKph;
+  return numeric(speed,0,300) ? {speedKph:speed} : {};
+}
+
 export function canonicalDigest(scope, snapshot) {
   const returned = validateScope(snapshot?.scope);
   if (snapshot?.schemaVersion !== 1 || returned?.id !== scope.id || returned.kind !== scope.kind ||
@@ -60,7 +65,7 @@ export function canonicalDigest(scope, snapshot) {
     seen.add(id);
     const metadata = ['route-direction','route'].includes(scope.kind) ? commuterPublicMetadata(row) : {};
     return [id, row.routeId?.toLowerCase() ?? null, direction, row.routeCompliance, iso(row.availableUntil), point.latitude, point.longitude,
-      point.heading, iso(point.fixTime), ...(['route-direction','route'].includes(scope.kind)
+      point.heading, iso(point.fixTime), ...(scope.kind==='route' ? [measuredSpeed(point).speedKph??null] : []), ...(['route-direction','route'].includes(scope.kind)
         ? [metadata.plateNo ?? null, metadata.colorHex ?? null] : [])];
   });
   rows.sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0);

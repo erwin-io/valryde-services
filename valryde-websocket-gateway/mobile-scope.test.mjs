@@ -169,3 +169,12 @@ test('route-wide REST reader accepts both directions and honest unknown; foreign
   },{includeSnapshot:true});
   assert.equal((await read(wide,commuter,new AbortController().signal)).digest,canonicalDigest(wide,value));
 });
+
+test('route-wide speed changes are reflected in digest; invalid/null and absent are equivalent',()=>{
+  const wide={kind:'route',id:'d5010000-0000-4000-8000-000000000001'};
+  const scoped={...vehicle,routeId:wide.id};
+  const digest=speed=>canonicalDigest(wide,snapshot(wide,[{...scoped,position:{...scoped.position,speedKph:speed}}]));
+  assert.notEqual(digest(undefined),digest(0));
+  assert.notEqual(digest(0),digest(32));
+  for(const speed of [null,-1,301,Infinity,NaN,'32'])assert.equal(digest(undefined),digest(speed));
+});
